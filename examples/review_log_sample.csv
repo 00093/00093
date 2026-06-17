@@ -1,0 +1,7 @@
+task_id,decision,corrected_instruction,corrected_scene,corrected_skills,note,reviewer
+T003,fix,擦拭桌面上的水渍直到表面干净,桌面清洁场景,Wipe,补充更明确的终止状态,康淞皓
+T004,drop,,,,测试任务不进入采集,康淞皓
+T005,merge,,,,与 T001 重复，合并到 T001,康淞皓
+T007,fix,关闭桌面收纳盒盖子,桌面收纳场景,Close,补全空指令,康淞皓
+T008,drop,,,,quota 为负数，先丢弃,康淞皓
+T010,fix,整理桌面上的散落物品到收纳盒,桌面收纳场景,PickAndPlace,原指令过短，补充动作和目标位置,康淞皓

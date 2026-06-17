@@ -1,0 +1,11 @@
+task_id,instruction,scene,quota,skill,video_path,action_path,robot_state_path
+T001,把红色积木拿起并放到蓝色碗里,桌面收纳场景,20,PickandPlace,data/videos/T001.mp4,data/actions/T001.parquet,data/states/T001.parquet
+T002,打开左侧抽屉,厨房柜体场景,12,Open,data/videos/T002.mp4,data/actions/T002.parquet,data/states/T002.parquet
+T003,擦拭桌面上的水渍,桌面清洁场景,10,Wipe,data/videos/T003.mp4,data/actions/T003.parquet,
+T004,测试任务不要采集,debug场景,5,Other,,,
+T005,把红色积木拿起并放到蓝色碗里,桌面收纳场景,20,Pick_and_Place,data/videos/T005.mp4,data/actions/T005.parquet,data/states/T005.parquet
+T006,插入 USB 到接口,办公桌场景,8,Insert,data/videos/T006.mp4,data/actions/T006.parquet,data/states/T006.parquet
+T007,,桌面收纳场景,3,Close,data/videos/T007.mp4,data/actions/T007.parquet,data/states/T007.parquet
+T008,按下咖啡机启动按钮,厨房台面场景,-1,Press,data/videos/T008.mp4,data/actions/T008.parquet,data/states/T008.parquet
+T009,将瓶中的水倒入杯子,厨房台面场景,15,,data/videos/T009.mp4,data/actions/T009.parquet,data/states/T009.parquet
+T010,整理一下,未知场景,6,,,, 
