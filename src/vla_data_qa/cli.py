@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from .agent_workflow import run_agent_workflow
 from .analyzer import analyze_records
 from .io import load_records
 from .lerobot_export import export_lerobot_bridge
@@ -58,6 +59,21 @@ def main(argv: list[str] | None = None) -> None:
         default=0.9,
         help="复核后重新 QA 的近重复任务阈值。默认 0.9。",
     )
+
+    agent_parser = subparsers.add_parser("agent-run", help="运行 Agent 驱动的数据治理工作流。")
+    agent_parser.add_argument("input", type=Path, help="输入文件路径，支持 CSV、JSON 或 JSONL。")
+    agent_parser.add_argument("--out", type=Path, default=Path("reports/agent_run"), help="输出目录。")
+    agent_parser.add_argument("--check-assets", action="store_true", help="检查视频、动作轨迹和机器人状态路径是否真实存在。")
+    agent_parser.add_argument(
+        "--near-duplicate-threshold",
+        type=float,
+        default=0.9,
+        help="近重复任务阈值，0-1 之间，越高越严格。默认 0.9。",
+    )
+    agent_parser.add_argument("--export-lerobot", action="store_true", help="同步导出 LeRobot v3 风格元数据桥接包。")
+    agent_parser.add_argument("--repo-id", default="local/vla-data-qa", help="目标 LeRobot/Hugging Face repo_id。")
+    agent_parser.add_argument("--fps", type=int, default=30, help="数据采集帧率。")
+    agent_parser.add_argument("--robot-type", default="generic_robot", help="机器人类型标识。")
 
     args = parser.parse_args(argv)
     if args.command == "analyze":
@@ -116,3 +132,27 @@ def main(argv: list[str] | None = None) -> None:
         print(f"复核对比报告：{paths['review_compare']}")
         print(f"交付包：{paths['handoff_package']}")
         print(f"复核后 QA 报告：{paths['html']}")
+    elif args.command == "agent-run":
+        result = run_agent_workflow(
+            args.input,
+            args.out,
+            check_assets=args.check_assets,
+            near_duplicate_threshold=args.near_duplicate_threshold,
+            export_lerobot=args.export_lerobot,
+            export_dir=args.out / "lerobot_bridge",
+            repo_id=args.repo_id,
+            fps=args.fps,
+            robot_type=args.robot_type,
+        )
+        paths = result["paths"]
+        summary = result["summary"]
+        evaluation = result["evaluation"]
+        print(f"Agent Run ID：{result['run_id']}")
+        print(f"质量门禁：{evaluation['quality_gate_status']}")
+        print(f"已分析任务数：{summary.total_tasks}")
+        print(f"可进入采集计划：{summary.usable_tasks} | 需要复核：{summary.flagged_tasks}")
+        print(f"Agent Trace：{paths['agent_trace']}")
+        print(f"Agent Run JSON：{paths['agent_run']}")
+        print(f"复核建议：{paths['review_suggestions']}")
+        print(f"评估指标：{paths['agent_evaluation']}")
+        print(f"交付包：{paths['handoff_package']}")

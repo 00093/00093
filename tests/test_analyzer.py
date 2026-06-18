@@ -2,6 +2,7 @@ import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
+from vla_data_qa.agent_workflow import run_agent_workflow
 from vla_data_qa.analyzer import analyze_records
 from vla_data_qa.lerobot_export import export_lerobot_bridge
 from vla_data_qa.review import apply_review_file, apply_review_records
@@ -119,6 +120,7 @@ class AnalyzerTest(unittest.TestCase):
                     "content": csv_text,
                     "check_assets": False,
                     "near_duplicate_threshold": 0.9,
+                    "agent_run": True,
                     "export_lerobot": True,
                     "repo_id": "local/web-test",
                     "fps": 30,
@@ -131,6 +133,10 @@ class AnalyzerTest(unittest.TestCase):
             self.assertIn("dataset_card", response["links"])
             self.assertIn("issue_board", response["links"])
             self.assertIn("handoff_package", response["links"])
+            self.assertIn("agent_trace", response["links"])
+            self.assertIn("agent_run", response["links"])
+            self.assertIn("review_suggestions", response["links"])
+            self.assertEqual(response["agent_evaluation"]["quality_gate_status"], "blocked_by_p0")
             self.assertIn("info", response["export_links"])
 
     def test_web_apply_review_payload(self):
@@ -237,6 +243,34 @@ class AnalyzerTest(unittest.TestCase):
             self.assertTrue(paths["issue_board"].exists())
             self.assertTrue(paths["handoff_package"].exists())
             self.assertTrue(paths["html"].exists())
+
+    def test_agent_workflow_writes_trace_and_suggestions(self):
+        with TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            task_path = root / "tasks.csv"
+            task_path.write_text(
+                "\n".join(
+                    [
+                        "task_id,instruction,scene,quota,skill",
+                        "A,,桌面,1,",
+                        "B,测试任务,debug,1,Other",
+                        "C,打开左侧抽屉,厨房,1,Open",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            result = run_agent_workflow(task_path, root / "agent_out")
+            paths = result["paths"]
+
+            self.assertEqual(result["summary"].total_tasks, 3)
+            self.assertEqual(result["evaluation"]["quality_gate_status"], "blocked_by_p0")
+            self.assertTrue(paths["agent_run"].exists())
+            self.assertTrue(paths["agent_trace"].exists())
+            self.assertTrue(paths["agent_evaluation"].exists())
+            self.assertTrue(paths["review_suggestions"].exists())
+            self.assertIn("VLA Data Steward Agent", paths["agent_run"].read_text(encoding="utf-8"))
+            self.assertIn("human_required", paths["review_suggestions"].read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

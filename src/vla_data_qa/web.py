@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
+from .agent_workflow import run_agent_workflow
 from .analyzer import analyze_records, summary_to_dict, task_to_row
 from .io import load_records
 from .lerobot_export import export_lerobot_bridge
@@ -117,25 +118,48 @@ def _run_analysis(project_root: Path, payload: dict[str, Any]) -> dict[str, Any]
     threshold = float(payload.get("near_duplicate_threshold") or 0.9)
     threshold = max(0.0, min(1.0, threshold))
     check_assets = bool(payload.get("check_assets"))
+    export_requested = bool(payload.get("export_lerobot"))
+    repo_id = str(payload.get("repo_id") or "local/vla-data-qa")
+    fps = int(payload.get("fps") or 30)
+    robot_type = str(payload.get("robot_type") or "generic_robot")
 
-    records = load_records(input_path)
-    tasks, summary = analyze_records(records, input_path, check_assets=check_assets, near_duplicate_threshold=threshold)
-    paths = write_outputs(tasks, summary, out_dir)
-
+    agent_evaluation: dict[str, Any] = {}
     export_paths: dict[str, Path] = {}
-    if payload.get("export_lerobot"):
-        export_paths = export_lerobot_bridge(
-            tasks,
-            summary,
-            project_root / "exports" / "web_runs" / run_id / "lerobot_bridge",
-            repo_id=str(payload.get("repo_id") or "local/vla-data-qa"),
-            fps=int(payload.get("fps") or 30),
-            robot_type=str(payload.get("robot_type") or "generic_robot"),
+    if payload.get("agent_run"):
+        agent_result = run_agent_workflow(
+            input_path,
+            out_dir,
+            check_assets=check_assets,
+            near_duplicate_threshold=threshold,
+            export_lerobot=export_requested,
+            export_dir=project_root / "exports" / "web_runs" / run_id / "lerobot_bridge",
+            repo_id=repo_id,
+            fps=fps,
+            robot_type=robot_type,
         )
+        tasks = agent_result["tasks"]
+        summary = agent_result["summary"]
+        paths = agent_result["paths"]
+        export_paths = agent_result["export_paths"]
+        agent_evaluation = agent_result["evaluation"]
+    else:
+        records = load_records(input_path)
+        tasks, summary = analyze_records(records, input_path, check_assets=check_assets, near_duplicate_threshold=threshold)
+        paths = write_outputs(tasks, summary, out_dir)
+        if export_requested:
+            export_paths = export_lerobot_bridge(
+                tasks,
+                summary,
+                project_root / "exports" / "web_runs" / run_id / "lerobot_bridge",
+                repo_id=repo_id,
+                fps=fps,
+                robot_type=robot_type,
+            )
 
     return {
         "run_id": run_id,
         "summary": summary_to_dict(summary),
+        "agent_evaluation": agent_evaluation,
         "flagged_rows": [task_to_row(task) for task in tasks if task.quality_flags][:80],
         "collection_rows": [task_to_row(task) for task in tasks if not task.quality_flags][:80],
         "links": {name: _to_url(project_root, path) for name, path in paths.items()},
@@ -356,7 +380,7 @@ def _render_index() -> str:
 <body>
   <header>
     <h1>VLA Data QA 工作台</h1>
-    <p>上传任务池，一键生成数据质检、采集计划、人工复核页面和 LeRobot 元数据桥接包。</p>
+    <p>上传任务池，一键生成数据质检、Agent Trace、人工复核建议和 LeRobot 元数据桥接包。</p>
   </header>
   <main>
     <section class="workspace">
@@ -371,6 +395,7 @@ def _render_index() -> str:
           <input id="threshold" type="number" min="0" max="1" step="0.01" value="0.90">
 
           <label class="inline"><input id="check-assets" type="checkbox">检查资产路径是否存在</label>
+          <label class="inline"><input id="agent-run" type="checkbox" checked>运行 Data Steward Agent</label>
           <label class="inline"><input id="export-lerobot" type="checkbox" checked>同时导出 LeRobot 元数据桥接包</label>
 
           <label for="repo-id">LeRobot repo_id</label>
@@ -436,13 +461,14 @@ def _render_index() -> str:
       if (!file) return;
       runButton.disabled = true;
       statusEl.className = 'status';
-      statusEl.textContent = '正在读取文件并分析...';
+      statusEl.textContent = '正在读取文件并运行工作流...';
 
       try {
         const payload = {
           filename: file.name,
           content: await file.text(),
           check_assets: document.getElementById('check-assets').checked,
+          agent_run: document.getElementById('agent-run').checked,
           near_duplicate_threshold: Number(document.getElementById('threshold').value || 0.9),
           export_lerobot: document.getElementById('export-lerobot').checked,
           repo_id: document.getElementById('repo-id').value,
@@ -514,14 +540,26 @@ def _render_index() -> str:
       resultEmpty.hidden = true;
       result.hidden = false;
       const summary = data.summary;
-      metrics.innerHTML = [
+      const metricRows = [
         ['任务总数', summary.total_tasks],
         ['可采集任务', summary.usable_tasks],
         ['需复核任务', summary.flagged_tasks],
         ['重复任务组', summary.duplicate_groups],
-      ].map(([label, value]) => `<section class="metric"><span>${escapeHtml(label)}</span><strong>${value}</strong></section>`).join('');
+      ];
+      if (data.agent_evaluation && Object.keys(data.agent_evaluation).length) {
+        metricRows.push(['质量门禁', data.agent_evaluation.quality_gate_status]);
+        metricRows.push(['需人工确认', data.agent_evaluation.human_required_tasks]);
+      }
+      metrics.innerHTML = metricRows
+        .map(([label, value]) => `<section class="metric"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></section>`)
+        .join('');
 
       const linkLabels = {
+        agent_trace: 'Agent Trace',
+        agent_run: 'Agent Run JSON',
+        agent_context: 'Agent 上下文',
+        agent_evaluation: 'Agent 评估指标',
+        review_suggestions: 'Agent 复核建议 CSV',
         html: '数据质量报告',
         review_queue: '人工复核页面',
         flagged_tasks: '待复核 CSV',

@@ -1,8 +1,14 @@
 # VLA Data QA
 
-一个面向 VLA 任务池和 episode manifest 的轻量级数据质检工具。
+一个面向 VLA 任务池和 episode manifest 的 Agent 驱动数据治理系统。
 
 它解决的是具身智能预训练/后训练前最容易混乱的一步：任务池字段不统一、中文指令难以映射动作原语、采集配额和数据资产缺少统一质检。
+
+它不是简单的“调用模型 + Prompt”Demo，而是围绕 VLA 数据采集前审核场景构建的完整工作流：
+
+```text
+上传任务池 → Agent 制定计划 → 调用 QA 工具 → 生成复核建议 → 人工确认 → 应用复核日志 → 重新评估 → 导出交付包 / LeRobot 元数据桥接包
+```
 
 当前版本可以做这些事：
 
@@ -18,8 +24,29 @@
 - 导出 LeRobot v3 风格的元数据桥接包
 - 启动本地网页工作台，上传文件后一键分析
 - 生成数据集卡片、问题看板和可转发交付包
+- 运行 `VLA Data Steward Agent`，输出任务计划、工具调用 trace、上下文快照、人在环复核建议和评估指标
 
 ## 快速开始
+
+推荐先跑 Agent 工作流：
+
+```bash
+cd vla-data-qa
+PYTHONPATH=src python3 -m vla_data_qa agent-run examples/tasks_sample.csv \
+  --out reports/agent_run_sample \
+  --export-lerobot \
+  --repo-id local/agent-demo
+```
+
+运行后优先打开：
+
+```text
+reports/agent_run_sample/agent_trace.html
+reports/agent_run_sample/review_suggestions.csv
+reports/agent_run_sample/agent_evaluation.json
+```
+
+如果只想跑基础数据质检：
 
 ```bash
 cd vla-data-qa
@@ -71,6 +98,13 @@ http://127.0.0.1:8765
 reports/web_runs/
 exports/web_runs/
 ```
+
+默认会勾选“运行 Data Steward Agent”，因此网页分析结果里会同时出现：
+
+- `Agent Trace`：展示任务规划、工具调用、人在环复核建议和结果验证。
+- `Agent Run JSON`：机器可读的完整 Agent 运行记录。
+- `Agent 复核建议 CSV`：可交给审核人员确认，也可作为复核日志草稿。
+- `Agent 评估指标`：可采集率、复核负载、P0/P1 风险、工具成功率等。
 
 看完后在终端按 `Ctrl+C` 停止服务。
 
@@ -136,6 +170,35 @@ exports/web_runs/
 `handoff_package.zip`
 
 : 把主要报告、CSV、manifest、数据集卡片和问题看板打成一个交付包，方便发给导师、实验室或客户。
+
+`agent_run.json`
+
+: Agent 的完整运行记录，包括计划、上下文、工具调用 trace、人在环门禁、输出文件和验证结果。
+
+`agent_trace.html`
+
+: 可展示的 Agent 轨迹页，适合面试或项目汇报时说明系统不是普通聊天机器人。
+
+`review_suggestions.csv`
+
+: Agent 生成的人工复核建议，包含 `keep`、`fix`、`drop`、`merge`、风险等级和原因。
+
+`agent_evaluation.json`
+
+: 可量化评估指标，包括质量门禁状态、可采集率、复核负载、技能覆盖率、P0/P1 数量、工具成功率等。
+
+## Agent 系统能力
+
+这个项目按真实 Agent 项目的 6 个标准设计：
+
+| 标准 | 当前实现 |
+| --- | --- |
+| 真实业务问题 | 面向 VLA/机器人任务池采集前审核，把混乱任务池整理成可复核、可采集、可导出的数据资产 |
+| 后端工程体系 | CLI + 本地 Web API + 文件化数据产物 + 测试 + GitHub Actions |
+| Agent 核心能力 | `agent-run` 会规划步骤、调用 QA/导出/复核建议工具、记录失败恢复策略并验证输出 |
+| 上下文工程 | `agent_context.json` 保存字段映射、场景分布、技能分布、质量问题和项目策略 |
+| 可观测性与评估 | `agent_run.json` 和 `agent_evaluation.json` 记录 trace、耗时、成功率、可采集率和质量门禁 |
+| 人机协同 | `review_suggestions.csv` 只给建议，P0/P1、删除、合并和修正必须人工确认 |
 
 ## 应用人工复核日志
 
@@ -228,8 +291,8 @@ Copyright © 2026 Kang Songhao. All rights reserved.
 
 ## 下一步路线
 
-- 将 LeRobot 桥接包升级成真正的 LeRobotDataset 物化转换器
-- RLDS manifest 导出适配器
-- 基于 embedding 的近重复任务检测，替换当前无依赖文本相似度版本
-- FastAPI + Vue 人工复核 dashboard
-- 审核人员分配和修正日志，让人工修正结果反过来变成监督数据
+- 将 LeRobot 桥接包升级成真正的 LeRobotDataset 物化转换器。
+- 增加 FastAPI + SQLite/Postgres 后端，保存多数据集、审核人、运行日志和 Agent trace。
+- 增加基于 embedding 的近重复任务检测，替换当前无依赖文本相似度版本。
+- 增加审核人员分配和修正日志，让人工修正结果反过来成为监督数据。
+- 增加批量评估面板，展示不同数据集的可采集率、P0/P1 趋势和复核效率。
